@@ -1,0 +1,23 @@
+FROM ubuntu:22.04
+
+ENV VENV_PATH=/opt/api \
+    PATH="/opt/api/bin:$PATH"
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends python3.11 python3.11-venv && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN useradd -u 1001 -m -s /bin/bash apiuser
+WORKDIR /app
+COPY . /app
+
+RUN python3.11 -m venv ${VENV_PATH} && \
+    pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+RUN chown -R apiuser:apiuser /app
+USER apiuser
+
+EXPOSE 8000
+
+ENTRYPOINT ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,14 @@
+FROM alpine:3.18
+
+ENV NODE_VERSION=18.20.8
+
+RUN apk upgrade --no-cache && \
+    apk add --no-cache libstdc++ nginx curl xz ca-certificates && \
+    curl -fsSL -o node-v$NODE_VERSION-linux-x64-musl.tar.xz https://unofficial-builds.nodejs.org/download/release/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64-musl.tar.xz && \
+    tar -xJf node-v$NODE_VERSION-linux-x64-musl.tar.xz -C /usr/local --strip-components=1 && \
+    rm node-v$NODE_VERSION-linux-x64-musl.tar.xz && \
+    apk del curl xz ca-certificates
+
+EXPOSE 80
+
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
