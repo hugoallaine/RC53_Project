@@ -42,9 +42,10 @@ RUN apk upgrade --no-cache && \
     apk add --no-network --virtual .redis-rundeps $runDeps; \
     apk del --no-network .build-deps; \
     redis-cli --version; \
-    redis-server --version
+    redis-server --version; \
     # End of build part from official image
+    touch /etc/redis/redis.conf
 
 EXPOSE 6379
 
-ENTRYPOINT ["redis-server", "/etc/redis/redis.conf"]
+ENTRYPOINT ["sh", "-c", "exec redis-server /etc/redis/redis.conf --requirepass \"$REDIS_PASSWORD\""]

@@ -1,52 +1,180 @@
 FROM debian:bookworm
-ARG POSTGRESQL_VERSION=15 
+
+ARG POSTGRESQL_VERSION=15
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends postgresql-$POSTGRESQL_VERSION && \
+    apt-get install -y --no-install-recommends \
+        postgresql-$POSTGRESQL_VERSION \
+        postgresql-client-$POSTGRESQL_VERSION \
+        ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
-COPY init.sql /app
+ENV PATH="/usr/lib/postgresql/$POSTGRESQL_VERSION/bin:${PATH}"
 
 ENV PGDATA=/var/lib/postgresql/data \
     POSTGRESQL_DB=elearning_db_production \
     POSTGRESQL_USER=elearning_user \
     POSTGRESQL_PASSWORD=secure_p4ssw0rd \
     POSTGRESQL_ROLE=master \
-    POSTGRESQL_REPLICATION_USER="" \
-    POSTGRESQL_REPLICATION_PASSWORD="" \
-    POSTGRESQL_REPLICATION_HOST="" \
-    POSTGRESQL_REPLICATION_MASTER_HOST=""
+    POSTGRESQL_REPLICATION_USER=repl_user \
+    POSTGRESQL_REPLICATION_PASSWORD=repl_password \
+    POSTGRESQL_REPLICATION_HOST=0.0.0.0/0 \
+    POSTGRESQL_REPLICATION_MASTER_HOST=
 
-RUN echo "#!/bin/bash\n \
-    configure_master() {\n \
-        echo "Configuration du serveur PostgreSQL en tant que MASTER"\n \
-        echo "wal_level = replica" >> /etc/postgresql/postgresql.conf\n \
-        echo "max_wal_senders = 10" >> /etc/postgresql/postgresql.conf\n \
-        echo "Création de l\'utilisateur de réplication..."\n \
-        psql -U postgres -c "CREATE ROLE $REPLICATION_USER WITH REPLICATION LOGIN PASSWORD '$POSTGRESQL_REPLICATION_PASSWORD';"\n \
-        echo "host    replication    $REPLICATION_USER    $POSTGRESQL_REPLICATION_HOST/32    md5" >> /etc/postgresql/pg_hba.conf\n \
-        echo "Démarrage de PostgreSQL en mode MASTER..."\n \
-        postgres -D $PGDATA\n \
-    }\n \
-    configure_replica() {\n \
-        echo "Configuration du serveur PostgreSQL en tant que REPLICA"\n \
-        echo "primary_conninfo = \'host=$POSTGRESQL_REPLICATION_MASTER_HOST port=5432 user=$POSTGRESQL_REPLICATION_USER password=$POSTGRESQL_REPLICATION_PASSWORD\'" >> /etc/postgresql/postgresql.conf\n \
-        echo "Démarrage de PostgreSQL en mode REPLICA..."\n \
-        postgres -D $PGDATA\n \
-    }\n \
-    if [ "$POSTGRESQL_ROLE" == "master" ]; then\n \
-        configure_master\n \
-    elif [ "$POSTGRESQL_ROLE" == "replica" ]; then\n \
-        configure_replica\n \
-    else\n \
-        echo "Merci de définir POSTGRESQL_ROLE en tant que \'master\' ou \'replica\'"\n \
-        exit 1\n \
-    fi > docker-entrypoint.sh && \
-    chmod +x docker-entrypoint.sh
+WORKDIR /app
 
-VOLUME $PGDATA
+COPY init.sql /app/init.sql
+
+RUN mkdir -p "$PGDATA" && \
+    chown -R postgres:postgres /var/lib/postgresql && \
+    set -eux; \
+    cat <<'EOF' > /usr/local/bin/docker-entrypoint.sh
+#!/bin/bash
+set -e
+
+: "${PGDATA:=/var/lib/postgresql/data}"
+CONF="$PGDATA/postgresql.conf"
+
+init_db_if_needed() {
+    if [ ! -s "$PGDATA/PG_VERSION" ]; then
+        echo "Initialisation du cluster PostgreSQL..."
+        initdb -D "$PGDATA"
+
+        if [ -n "$POSTGRESQL_PASSWORD" ]; then
+            echo "host    all             all             0.0.0.0/0               md5" >> "$PGDATA/pg_hba.conf"
+        else
+            echo "host    all             all             0.0.0.0/0               trust" >> "$PGDATA/pg_hba.conf"
+        fi
+    fi
+}
+
+configure_common() {
+    if [ -f "$CONF" ]; then
+        if grep -qE "^[#]*\s*listen_addresses" "$CONF"; then
+            sed -ri "s/^[#]*\s*(listen_addresses)\s*=.*/\1 = '*'/" "$CONF"
+        else
+            echo "listen_addresses = '*'" >> "$CONF"
+        fi
+    fi
+}
+
+run_init_sql() {
+    if [ -f /app/init.sql ]; then
+        echo "Exécution du script /app/init.sql sur la base ${POSTGRESQL_DB}..."
+        psql --username=postgres -d "$POSTGRESQL_DB" -f /app/init.sql
+    fi
+}
+
+configure_master() {
+    echo "Configuration du serveur PostgreSQL en tant que MASTER"
+
+    init_db_if_needed
+
+    CONF="$PGDATA/postgresql.conf"
+    configure_common
+
+    # Paramètres de réplication
+    echo "wal_level = replica" >> "$CONF"
+    echo "max_wal_senders = 10" >> "$CONF"
+    echo "hot_standby = on" >> "$CONF"
+
+    # Démarrage temporaire pour configuration (création user/DB, réplication, init.sql)
+    pg_ctl -D "$PGDATA" -w start
+
+    # Utilisateur / base applicative
+    if [ -n "$POSTGRESQL_USER" ] && [ -n "$POSTGRESQL_PASSWORD" ]; then
+        psql --username=postgres <<EOSQL
+DO \$\$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${POSTGRESQL_USER}') THEN
+      CREATE ROLE ${POSTGRESQL_USER} LOGIN PASSWORD '${POSTGRESQL_PASSWORD}';
+   END IF;
+END
+\$\$;
+
+DO \$\$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_database WHERE datname = '${POSTGRESQL_DB}') THEN
+      CREATE DATABASE ${POSTGRESQL_DB} OWNER ${POSTGRESQL_USER};
+   END IF;
+END
+\$\$;
+EOSQL
+    fi
+
+    # Utilisateur de réplication
+    if [ -n "$POSTGRESQL_REPLICATION_USER" ] && [ -n "$POSTGRESQL_REPLICATION_PASSWORD" ]; then
+        psql --username=postgres <<EOSQL
+DO \$\$
+BEGIN
+   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${POSTGRESQL_REPLICATION_USER}') THEN
+      CREATE ROLE ${POSTGRESQL_REPLICATION_USER} REPLICATION LOGIN PASSWORD '${POSTGRESQL_REPLICATION_PASSWORD}';
+   END IF;
+END
+\$\$;
+EOSQL
+
+        echo "host    replication    ${POSTGRESQL_REPLICATION_USER}    ${POSTGRESQL_REPLICATION_HOST}    md5" >> "$PGDATA/pg_hba.conf"
+    fi
+
+    run_init_sql
+
+    pg_ctl -D "$PGDATA" -m fast -w stop
+    echo "Démarrage de PostgreSQL en mode MASTER..."
+    exec postgres -D "$PGDATA"
+}
+
+configure_replica() {
+    echo "Configuration du serveur PostgreSQL en tant que REPLICA"
+
+    if [ -z "$POSTGRESQL_REPLICATION_MASTER_HOST" ]; then
+        echo "Erreur : POSTGRESQL_REPLICATION_MASTER_HOST doit être défini pour le mode replica." >&2
+        exit 1
+    fi
+
+    if [ ! -s "$PGDATA/PG_VERSION" ]; then
+        rm -rf "$PGDATA"/*
+        mkdir -p "$PGDATA"
+
+        export PGPASSWORD="$POSTGRESQL_REPLICATION_PASSWORD"
+        pg_basebackup -D "$PGDATA" \
+                      -h "$POSTGRESQL_REPLICATION_MASTER_HOST" \
+                      -U "$POSTGRESQL_REPLICATION_USER" \
+                      -P -R
+    fi
+
+    CONF="$PGDATA/postgresql.conf"
+    configure_common
+
+    if [ -f "$CONF" ]; then
+        if grep -qE "^[#]*\s*hot_standby" "$CONF"; then
+            sed -ri "s/^[#]*\s*(hot_standby)\s*=.*/\1 = on/" "$CONF"
+        else
+            echo "hot_standby = on" >> "$CONF"
+        fi
+    fi
+
+    echo "Démarrage de PostgreSQL en mode REPLICA..."
+    exec postgres -D "$PGDATA"
+}
+
+case "$POSTGRESQL_ROLE" in
+  master)
+    configure_master
+    ;;
+  replica)
+    configure_replica
+    ;;
+  *)
+    echo "Merci de définir POSTGRESQL_ROLE en tant que 'master' ou 'replica'." >&2
+    exit 1
+    ;;
+esac
+EOF && chmod +x /usr/local/bin/docker-entrypoint.sh
+
+USER postgres
 
 EXPOSE 5432
+VOLUME ["/var/lib/postgresql/data"]
 
-ENTRYPOINT ["./docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

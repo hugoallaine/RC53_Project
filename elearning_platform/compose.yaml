@@ -82,7 +82,7 @@ services:
     container_name: database_master
     <<: *env-vars
     environment:
-      - REPLICATION_ROLE=master
+      - POSTGRESQL_ROLE=master
     networks:
       db_net:
     volumes:
@@ -110,7 +110,7 @@ services:
     container_name: database_replica
     <<: *env-vars
     environment:
-      - REPLICATION_ROLE=replica
+      - POSTGRESQL_ROLE=replica
     networks:
       db_net:
     volumes:

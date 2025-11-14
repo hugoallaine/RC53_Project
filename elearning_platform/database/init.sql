@@ -1,7 +1,9 @@
--- Create courses table
-CREATE TABLE IF NOT EXISTS courses (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- init.sql
+
+-- Exemple de table des utilisateurs
+CREATE TABLE IF NOT EXISTS users (
+    id          serial PRIMARY KEY,
+    email       text NOT NULL UNIQUE,
+    password    text NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
 );
