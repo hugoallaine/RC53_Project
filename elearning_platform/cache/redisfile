@@ -44,6 +44,7 @@ RUN apk upgrade --no-cache && \
     redis-cli --version; \
     redis-server --version; \
     # End of build part from official image
+    mkdir -p /etc/redis && \
     touch /etc/redis/redis.conf
 
 EXPOSE 6379
