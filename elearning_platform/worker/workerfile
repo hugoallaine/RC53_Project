@@ -6,6 +6,6 @@ ENV CELERY_RESULT_BACKEND=redis://$REDIS_HOST:6379/0
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir celery
+RUN pip install --no-cache-dir "celery[redis]"
 
 ENTRYPOINT ["celery", "-A", "tasks", "worker", "--loglevel=info"]
