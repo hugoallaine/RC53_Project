@@ -57,7 +57,7 @@ services:
     depends_on:
       postgres-master:
         condition: service_healthy
-      cache:
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
