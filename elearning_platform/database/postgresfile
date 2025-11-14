@@ -132,6 +132,7 @@ configure_replica() {
     if [ ! -s "$PGDATA/PG_VERSION" ]; then
         rm -rf "$PGDATA"/*
         mkdir -p "$PGDATA"
+        chmod 700 "$PGDATA"
 
         export PGPASSWORD="$POSTGRESQL_REPLICATION_PASSWORD"
         pg_basebackup -D "$PGDATA" \
