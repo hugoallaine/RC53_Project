@@ -170,7 +170,9 @@ case "$POSTGRESQL_ROLE" in
     exit 1
     ;;
 esac
-EOF && chmod +x /usr/local/bin/docker-entrypoint.sh
+EOF
+
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 USER postgres
 
