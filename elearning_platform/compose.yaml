@@ -82,7 +82,7 @@ services:
     build:
       context: ./database
       dockerfile: postgresfile
-    container_name: database_master
+    container_name: postgres-master
     <<: *env-vars
     environment:
       - POSTGRESQL_ROLE=master
@@ -112,7 +112,7 @@ services:
     build:
       context: ./database
       dockerfile: postgresfile
-    container_name: database_replica
+    container_name: postgres-replica
     <<: *env-vars
     environment:
       - POSTGRESQL_ROLE=replica
