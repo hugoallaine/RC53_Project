@@ -52,6 +52,9 @@ services:
       - "5000:5000/tcp"
     networks:
       api_net:
+      frontend_net:
+      db_net:
+      cache_net:
     tmpfs:
       - /tmp/api_cache:size=200m
     depends_on:
@@ -161,6 +164,8 @@ services:
       - REDIS_URL=redis://cache:6379/0
     networks:
       api_net:
+      db_net:
+      cache_net:
     volumes:
       - ./worker/tasks.py:/app/tasks.py:ro
       - ./worker/celery_config.py:/app/celery_config.py:ro
