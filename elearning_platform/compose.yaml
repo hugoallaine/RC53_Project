@@ -1,8 +1,10 @@
 # COMPOSE FILE FOR E-LEARNING PLATFORM
 # Author: Hugo Allainé
 
+
 # SERVICES
 services:
+
   # Frontend
   frontend:
     build:
@@ -11,11 +13,13 @@ services:
     container_name: frontend
     ports:
       - "80:80/tcp"
+    networks:
+      frontend_net:
     volumes:
       - ./frontend/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./assets/app:/usr/share/nginx/html:ro
-    networks:
-      frontend_net:
+    tmpfs:
+      - /var/log/nginx:size=100m
     depends_on:
       api:
         condition: service_healthy
@@ -26,21 +30,24 @@ services:
       retries: 2
       start_period: 20s
     restart: on-failure:3
+
   # API
   api:
     build:
       context: ./api
       dockerfile: apifile
     container_name: api
-    ports:
-      - "5000:5000/tcp"
     environment:
       - DATABASE_URL=postgresql://elearning_user:securepassword@db:5432/elearning_db
       - REDIS_URL=redis://cache:6379/0
+    ports:
+      - "5000:5000/tcp"
     networks:
       api_net:
+    tmpfs:
+      - /tmp/api_cache:size=200m
     depends_on:
-      db:
+      postgres-master:
         condition: service_healthy
       cache:
         condition: service_healthy
@@ -51,18 +58,120 @@ services:
       retries: 3
       start_period: 40s
     restart: on-failure:3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 512M
+    user: "1001"
+
   # Database
-  db:
+  # Master
+  postgres-master:
     build:
       context: ./database
       dockerfile: postgresfile
-    container_name: database
+    container_name: database_master
     environment:
-      - POSTGRES_USER=elearning_user
-      - POSTGRES_PASSWORD=securepassword
-      - POSTGRES_DB=elearning_db
+      - REPLICATION_ROLE=master
+    networks:
+      db_net:
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "elearning_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  # Replica
+  postgres-replica:
+    build:
+      context: ./database
+      dockerfile: postgresfile
+    container_name: database_replica
+    environment:
+      - REPLICATION_ROLE=replica
+    networks:
+      db_net:
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    depends_on:
+      postgres-master:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          memory: 512M
+  
+  # Cache
+  redis:
+    build:
+      context: ./cache
+      dockerfile: redisfile
+    container_name: redis
+    networks:
+      cache_net:
+    volumes:
+      - redis_data:/data
+      - ./cache/redis.conf:/etc/redis/redis.conf:ro
+    tmpfs:
+      - /tmp/redis:size=50m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: always
+  
+  # Worker
+  worker:
+    build:
+      context: ./worker
+      dockerfile: workerfile
+    container_name: worker
+    environment:
+      - DATABASE_URL=postgresql://elearning_user:securepassword@db:5432/elearning_db
+      - REDIS_URL=redis://cache:6379/0
+    networks:
+      api_net:
+    volumes:
+      - ./worker/tasks.py:/app/tasks.py:ro
+      - ./worker/celery_config.py:/app/celery_config.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /tmp/worker_cache:size=100m
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: no
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+    cap_add:
+      - CAP_CHOWN
+      - CAP_DAC_OVERRIDE
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+  
 
 # VOLUMES
 volumes:

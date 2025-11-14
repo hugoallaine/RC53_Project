@@ -47,4 +47,4 @@ RUN apk upgrade --no-cache && \
 
 EXPOSE 6379
 
-ENTRYPOINT ["redis-server"]
+ENTRYPOINT ["redis-server", "/etc/redis/redis.conf"]

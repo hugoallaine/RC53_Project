@@ -8,8 +8,8 @@ RUN apt-get update && \
 WORKDIR /app
 COPY init.sql /app
 
-ENV POSTGRESQL_DB=elearning \
-    POSTGRESQL_USER=elearning \
+ENV POSTGRESQL_DB=elearning_db_production \
+    POSTGRESQL_USER=elearning_user \
     POSTGRESQL_PASSWORD=secure_p4ssw0rd \
     POSTGRESQL_ROLE=master \
     POSTGRESQL_REPLICATION_USER="" \
