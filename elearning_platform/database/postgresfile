@@ -97,6 +97,8 @@ EOSQL
             echo "Création de la base ${POSTGRESQL_DB}..."
             psql --username=postgres -c \
               "CREATE DATABASE \"${POSTGRESQL_DB}\" OWNER \"${POSTGRESQL_USER}\";"
+            psql --username=postgres -c \
+              "CREATE DATABASE \"${POSTGRESQL_USER}\" OWNER \"${POSTGRESQL_USER}\";"
         fi
     fi
 
