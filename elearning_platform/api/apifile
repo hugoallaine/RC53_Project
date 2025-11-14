@@ -5,7 +5,7 @@ ENV VENV_PATH=/opt/api \
     PATH="/opt/api/bin:$PATH"
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends python${PYTHON_VERSION} python${PYTHON_VERSION}-venv && \
+    apt-get install -y --no-install-recommends python${PYTHON_VERSION} python${PYTHON_VERSION}-venv curl && \
     rm -rf /var/lib/apt/lists/*
 
 RUN useradd -u 1001 -m -s /bin/bash apiuser
