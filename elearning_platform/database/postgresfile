@@ -69,19 +69,15 @@ configure_master() {
     echo "Configuration du serveur PostgreSQL en tant que MASTER"
 
     init_db_if_needed
-
     CONF="$PGDATA/postgresql.conf"
     configure_common
 
-    # Paramètres de réplication
     echo "wal_level = replica" >> "$CONF"
     echo "max_wal_senders = 10" >> "$CONF"
     echo "hot_standby = on" >> "$CONF"
 
-    # Démarrage temporaire pour configuration (création user/DB, réplication, init.sql)
     pg_ctl -D "$PGDATA" -w start
 
-    # Utilisateur / base applicative
     if [ -n "$POSTGRESQL_USER" ] && [ -n "$POSTGRESQL_PASSWORD" ]; then
         psql --username=postgres <<EOSQL
 DO \$\$
@@ -91,18 +87,19 @@ BEGIN
    END IF;
 END
 \$\$;
-
-DO \$\$
-BEGIN
-   IF NOT EXISTS (SELECT FROM pg_database WHERE datname = '${POSTGRESQL_DB}') THEN
-      CREATE DATABASE ${POSTGRESQL_DB} OWNER ${POSTGRESQL_USER};
-   END IF;
-END
-\$\$;
 EOSQL
     fi
 
-    # Utilisateur de réplication
+    if [ -n "$POSTGRESQL_DB" ] && [ -n "$POSTGRESQL_USER" ]; then
+        DB_EXISTS=\$(psql --username=postgres --tuples-only --no-align \
+                     -c "SELECT 1 FROM pg_database WHERE datname='${POSTGRESQL_DB}'")
+        if [ "\$DB_EXISTS" != "1" ]; then
+            echo "Création de la base ${POSTGRESQL_DB}..."
+            psql --username=postgres -c \
+              "CREATE DATABASE \"${POSTGRESQL_DB}\" OWNER \"${POSTGRESQL_USER}\";"
+        fi
+    fi
+
     if [ -n "$POSTGRESQL_REPLICATION_USER" ] && [ -n "$POSTGRESQL_REPLICATION_PASSWORD" ]; then
         psql --username=postgres <<EOSQL
 DO \$\$
@@ -113,11 +110,9 @@ BEGIN
 END
 \$\$;
 EOSQL
-
-        echo "host    replication    ${POSTGRESQL_REPLICATION_USER}    ${POSTGRESQL_REPLICATION_HOST}    md5" >> "$PGDATA/pg_hba.conf"
+        echo "host    replication    ${POSTGRESQL_REPLICATION_USER}    ${POSTGRESQL_REPLICATION_HOST}    md5" \
+            >> "$PGDATA/pg_hba.conf"
     fi
-
-    run_init_sql
 
     pg_ctl -D "$PGDATA" -m fast -w stop
     echo "Démarrage de PostgreSQL en mode MASTER..."
