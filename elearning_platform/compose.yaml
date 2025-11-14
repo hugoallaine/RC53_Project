@@ -2,6 +2,12 @@
 # Author: Hugo Allainé
 
 
+# ENVIRONMENT VARIABLES
+x-env: &env-vars
+  env_file:
+    - ./.env
+
+
 # SERVICES
 services:
 
@@ -11,6 +17,7 @@ services:
       context: ./frontend
       dockerfile: webfile
     container_name: frontend
+    <<: *env-vars
     ports:
       - "80:80/tcp"
     networks:
@@ -37,6 +44,7 @@ services:
       context: ./api
       dockerfile: apifile
     container_name: api
+    <<: *env-vars
     environment:
       - DATABASE_URL=postgresql://elearning_user:securepassword@db:5432/elearning_db
       - REDIS_URL=redis://cache:6379/0
@@ -72,6 +80,7 @@ services:
       context: ./database
       dockerfile: postgresfile
     container_name: database_master
+    <<: *env-vars
     environment:
       - REPLICATION_ROLE=master
     networks:
@@ -99,6 +108,7 @@ services:
       context: ./database
       dockerfile: postgresfile
     container_name: database_replica
+    <<: *env-vars
     environment:
       - REPLICATION_ROLE=replica
     networks:
@@ -123,6 +133,7 @@ services:
       context: ./cache
       dockerfile: redisfile
     container_name: redis
+    <<: *env-vars
     networks:
       cache_net:
     volumes:
@@ -144,6 +155,7 @@ services:
       context: ./worker
       dockerfile: workerfile
     container_name: worker
+    <<: *env-vars
     environment:
       - DATABASE_URL=postgresql://elearning_user:securepassword@db:5432/elearning_db
       - REDIS_URL=redis://cache:6379/0

@@ -1,6 +1,6 @@
 FROM alpine:3.18
 
-ENV NODE_VERSION=18.20.8
+ARG NODE_VERSION=18.20.8
 
 RUN apk upgrade --no-cache && \
     apk add --no-cache libstdc++ nginx curl xz ca-certificates && \
