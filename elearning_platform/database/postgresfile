@@ -91,9 +91,9 @@ EOSQL
     fi
 
     if [ -n "$POSTGRESQL_DB" ] && [ -n "$POSTGRESQL_USER" ]; then
-        DB_EXISTS=\$(psql --username=postgres --tuples-only --no-align \
+        DB_EXISTS=$(psql --username=postgres --tuples-only --no-align \
                      -c "SELECT 1 FROM pg_database WHERE datname='${POSTGRESQL_DB}'")
-        if [ "\$DB_EXISTS" != "1" ]; then
+        if [ "$DB_EXISTS" != "1" ]; then
             echo "Création de la base ${POSTGRESQL_DB}..."
             psql --username=postgres -c \
               "CREATE DATABASE \"${POSTGRESQL_DB}\" OWNER \"${POSTGRESQL_USER}\";"
