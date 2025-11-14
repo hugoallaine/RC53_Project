@@ -1,6 +1,6 @@
 FROM alpine:latest
 
-ENV REDIS_VERSION=7.4.7
+ARG REDIS_VERSION=7.4.7
 
 RUN apk upgrade --no-cache && \
     apk add --no-cache --virtual .build-deps coreutils dpkg-dev dpkg gcc linux-headers make musl-dev openssl-dev curl && \

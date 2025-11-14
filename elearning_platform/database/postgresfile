@@ -1,14 +1,15 @@
 FROM debian:bookworm
-ENV PGDATA=/var/lib/postgresql/data
+ARG POSTGRESQL_VERSION=15 
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends postgresql-15 && \
+    apt-get install -y --no-install-recommends postgresql-$POSTGRESQL_VERSION && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY init.sql /app
 
-ENV POSTGRESQL_DB=elearning_db_production \
+ENV PGDATA=/var/lib/postgresql/data \
+    POSTGRESQL_DB=elearning_db_production \
     POSTGRESQL_USER=elearning_user \
     POSTGRESQL_PASSWORD=secure_p4ssw0rd \
     POSTGRESQL_ROLE=master \
@@ -22,7 +23,7 @@ RUN echo "#!/bin/bash\n \
         echo "Configuration du serveur PostgreSQL en tant que MASTER"\n \
         echo "wal_level = replica" >> /etc/postgresql/postgresql.conf\n \
         echo "max_wal_senders = 10" >> /etc/postgresql/postgresql.conf\n \
-        echo "Création de l'utilisateur de réplication..."\n \
+        echo "Création de l\'utilisateur de réplication..."\n \
         psql -U postgres -c "CREATE ROLE $REPLICATION_USER WITH REPLICATION LOGIN PASSWORD '$POSTGRESQL_REPLICATION_PASSWORD';"\n \
         echo "host    replication    $REPLICATION_USER    $POSTGRESQL_REPLICATION_HOST/32    md5" >> /etc/postgresql/pg_hba.conf\n \
         echo "Démarrage de PostgreSQL en mode MASTER..."\n \
@@ -30,7 +31,7 @@ RUN echo "#!/bin/bash\n \
     }\n \
     configure_replica() {\n \
         echo "Configuration du serveur PostgreSQL en tant que REPLICA"\n \
-        echo "primary_conninfo = 'host=$POSTGRESQL_REPLICATION_MASTER_HOST port=5432 user=$POSTGRESQL_REPLICATION_USER password=$POSTGRESQL_REPLICATION_PASSWORD'" >> /etc/postgresql/postgresql.conf\n \
+        echo "primary_conninfo = \'host=$POSTGRESQL_REPLICATION_MASTER_HOST port=5432 user=$POSTGRESQL_REPLICATION_USER password=$POSTGRESQL_REPLICATION_PASSWORD\'" >> /etc/postgresql/postgresql.conf\n \
         echo "Démarrage de PostgreSQL en mode REPLICA..."\n \
         postgres -D $PGDATA\n \
     }\n \
@@ -39,7 +40,7 @@ RUN echo "#!/bin/bash\n \
     elif [ "$POSTGRESQL_ROLE" == "replica" ]; then\n \
         configure_replica\n \
     else\n \
-        echo "Merci de définir POSTGRESQL_ROLE en tant que 'master' ou 'replica'"\n \
+        echo "Merci de définir POSTGRESQL_ROLE en tant que \'master\' ou \'replica\'"\n \
         exit 1\n \
     fi > docker-entrypoint.sh && \
     chmod +x docker-entrypoint.sh
