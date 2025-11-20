@@ -1,4 +1,4 @@
-# RC53_Project
+# RC53 Project
 
 Micro-services containerization deployment | RC53 Project in last year at UTBM.
 
